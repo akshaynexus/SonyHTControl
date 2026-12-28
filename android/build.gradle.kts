@@ -32,6 +32,15 @@ dependencies {
 publishing {
     publications {
         register<MavenPublication>("release") {
+            pom {
+                licenses {
+                    license {
+                        name.set("MIT License")
+                        url.set("https://opensource.org/license/mit")
+                        distribution.set("repo")
+                    }
+                }
+            }
             afterEvaluate { from(components["release"]) }
         }
     }

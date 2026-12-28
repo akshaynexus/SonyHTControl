@@ -68,3 +68,7 @@ SwiftPM and npm both install from the repository root. Android has its own Gradl
 | Android | [android/](android/) | `./android/gradlew -p android testDebugUnitTest` |
 
 Tests use simulated speakers. Set `SONY_AUDIO_TEST_IP` to opt into read-only Swift and Kotlin tests on real hardware.
+
+## License
+
+SonyHTControl is available under the [MIT License](LICENSE). Third-party components, including the Gradle wrapper, retain their respective licenses.

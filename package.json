@@ -1,6 +1,7 @@
 {
   "name": "sony-ht-control",
   "version": "0.3.0",
+  "license": "MIT",
   "description": "Local Sony home theater discovery, controls, playback and live updates for Node.js",
   "type": "module",
   "repository": {
