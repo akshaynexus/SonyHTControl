@@ -10,7 +10,8 @@ enum class SoundMode(internal val wire: String) {
 }
 
 enum class PlaybackAction(internal val wire: String) {
-    PREVIOUS("prev"), NEXT("next"), PLAY("playback"), PAUSE("pause")
+    PREVIOUS("prev"), NEXT("next"), PLAY("playback"), PAUSE("pause"),
+    STOP("stop"), SCAN_FORWARD("fwdScan"), SCAN_BACKWARD("bwdScan")
 }
 
 data class Playback(
@@ -20,7 +21,21 @@ data class Playback(
     val thumbnail: String?,
     val state: String?,
     val actions: Set<PlaybackAction>,
+    val durationMilliseconds: Long? = null,
+    val positionMilliseconds: Long? = null,
 )
+
+data class PlaybackTiming(val durationMilliseconds: Long, val positionMilliseconds: Long)
+
+/**
+ * An optional sender owned by the host app. Verify the device is the active route.
+ * Return null/false for another route, and throw if a matched command fails.
+ */
+interface AirPlaySender {
+    suspend fun timing(device: SonyHTDevice): PlaybackTiming?
+    suspend fun play(device: SonyHTDevice): Boolean
+    suspend fun seek(device: SonyHTDevice, positionMilliseconds: Long): Boolean
+}
 
 /** Null indicates a setting the current input or speaker did not report. */
 data class SonyHTState(

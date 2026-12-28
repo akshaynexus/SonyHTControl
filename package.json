@@ -1,6 +1,6 @@
 {
   "name": "sony-ht-control",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Local Sony home theater discovery, controls, playback and live updates for Node.js",
   "type": "module",
   "repository": {
@@ -15,12 +15,18 @@
       "types": "./node/index.d.ts",
       "default": "./node/index.js"
     },
-    "./core": "./node/core.js"
+    "./core": "./node/core.js",
+    "./music": {
+      "types": "./node/music.d.ts",
+      "default": "./node/music.js"
+    }
   },
   "files": [
     "node/*.js",
-    "node/index.d.ts",
-    "node/README.md"
+    "node/*.d.ts",
+    "node/README.md",
+    "PLAYBACK.md",
+    "swift/Sources/SonyHTControlMusic/Music.applescript"
   ],
   "scripts": {
     "test": "node --test node/test/*.test.js"

@@ -3,7 +3,7 @@
 Use Node.js 22.4 or later. The package uses native fetch, WebSocket and UDP support. It ships as ES modules with [TypeScript declarations](index.d.ts).
 
 ```sh
-npm install git+https://github.com/akshaynexus/SonyHTControl.git#0.2.0
+npm install git+https://github.com/akshaynexus/SonyHTControl.git#0.3.0
 ```
 
 From a local checkout you can use `npm install ../SonyHTControl`. Both commands point to the repository root. No npm registry release is required.
@@ -53,7 +53,7 @@ Discovery sends one SSDP search for Sony's ScalarWebAPI service and verifies eac
 | `avSyncMs` | `setAvSync(50)` | 0–300 ms, rounded to 25 ms |
 | `immersiveAe`, `nightMode`, `voiceMode` | `setImmersiveAe(true)`, `setNightMode(false)`, `setVoiceMode(true)` | Boolean |
 | `soundMode`, `soundModes`, `isSoundModeLocked` | `setSoundMode('cinema')` | `auto`, `cinema`, `music`, `standard` |
-| `source`, `playback` | `playback('pause')` | `previous`, `play`, `pause`, `next` |
+| `source`, `playback` | `playback('pause')` | `previous`, `play`, `pause`, `next`, `stop`, `scanForward`, `scanBackward` |
 
 Await each command. Absolute values are clamped to the ranges above. Playback can include a title, artist, album, state, speaker-hosted thumbnail URL and supported actions. Check availability before sending a command.
 
@@ -70,6 +70,31 @@ async function pauseIfSupported(speaker) {
         await speaker.playback('pause');
 }
 ```
+
+## Track timing and seeking
+
+```js
+async function seekToThirtySeconds(speaker) {
+    const {playback} = await speaker.read();
+    if (playback?.positionMs != null && playback.durationMs > 30_000) {
+        console.log(playback.positionMs, playback.durationMs);
+        await speaker.seek(30_000);
+    }
+}
+```
+
+Timing fields are in milliseconds or `null` when unavailable. The speaker may reject a seek for the current input. Portable clients can call `protocol.seek(ip, port, positionMs)`.
+
+### Optional Music fallback on macOS
+
+```js
+import {SonyHTClient} from 'sony-ht-control';
+import {MusicAirPlaySender} from 'sony-ht-control/music';
+
+const speaker = new SonyHTClient('192.0.2.10', {airPlaySender: new MusicAirPlaySender()});
+```
+
+The separate `/music` module uses AppleScript on the Mac running Music and requires Automation access. The default client uses Sony alone. See [playback notes](../PLAYBACK.md) for precise fallback conditions and HT-A9 test results.
 
 ## Live updates and cancellation
 

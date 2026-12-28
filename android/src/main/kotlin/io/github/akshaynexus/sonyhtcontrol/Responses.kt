@@ -1,5 +1,6 @@
 package io.github.akshaynexus.sonyhtcontrol
 
+import kotlin.math.roundToLong
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONArray
 import org.json.JSONObject
@@ -62,6 +63,17 @@ internal fun parseState(
     )
 }
 
+private fun JSONObject.milliseconds(field: String, minimum: Double): Long? {
+    val ms = (opt(field + "Msec") as? Number)?.toDouble()
+    val seconds = (opt(field + "Sec") as? Number)?.toDouble()
+    val range = minimum..Int.MAX_VALUE.toDouble()
+    return when {
+        ms != null && ms in range -> ms.roundToLong()
+        seconds != null && seconds * 1000 in range -> (seconds * 1000).roundToLong()
+        else -> null
+    }
+}
+
 private fun parsePlayback(item: JSONObject, functions: JSONArray?, host: String): Playback {
     val supported = functions.outputs().firstOrNull()?.optJSONArray("functions").objects()
         .filter { it.optBoolean("isAvailable") }.map { it.text("function") }
@@ -73,6 +85,8 @@ private fun parsePlayback(item: JSONObject, functions: JSONArray?, host: String)
         album = item.text("albumName"),
         thumbnail = artwork?.toString(),
         state = item.optJSONObject("stateInfo").text("state"),
+        durationMilliseconds = item.milliseconds("duration", 1.0),
+        positionMilliseconds = item.milliseconds("position", 0.0),
         actions = PlaybackAction.entries.filterTo(mutableSetOf()) { it.wire in supported },
     )
 }

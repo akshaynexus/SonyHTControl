@@ -1,4 +1,5 @@
 import Foundation
+import CoreFoundation
 
 typealias Object = [String: Any]
 
@@ -61,6 +62,15 @@ extension Playback {
             let value = (item[key] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
             return value?.isEmpty == false ? value : nil
         }
+        func milliseconds(_ field: String, minimum: Int) -> Int? {
+            for (suffix, scale) in [("Msec", 1.0), ("Sec", 1000.0)] {
+                guard let value = item[field + suffix] as? NSNumber,
+                      CFGetTypeID(value) != CFBooleanGetTypeID() else { continue }
+                let ms = value.doubleValue * scale
+                if ms >= Double(minimum), ms <= Double(Int32.max) { return Int(ms.rounded()) }
+            }
+            return nil
+        }
         let actions = supported.compactMap { function -> Transport? in
             guard function["isAvailable"] as? Bool == true, let name = function["function"] as? String else { return nil }
             return Transport(rawValue: name)
@@ -74,6 +84,8 @@ extension Playback {
         }
         return Playback(title: text("title") ?? text("programTitle"), artist: text("artist"),
                         album: text("albumName"), thumbnail: thumbnail,
-                        state: (item["stateInfo"] as? Object)?["state"] as? String, actions: Set(actions))
+                        state: (item["stateInfo"] as? Object)?["state"] as? String, actions: Set(actions),
+                        durationMilliseconds: milliseconds("duration", minimum: 1),
+                        positionMilliseconds: milliseconds("position", minimum: 0))
     }
 }

@@ -8,7 +8,7 @@ Add the repository URL in Xcode under **File → Add Package Dependencies**, the
 
 ```swift
 // Package dependencies
-.package(url: "https://github.com/akshaynexus/SonyHTControl.git", from: "0.2.0")
+.package(url: "https://github.com/akshaynexus/SonyHTControl.git", from: "0.3.0")
 
 // Target dependencies
 .product(name: "SonyHTControl", package: "SonyHTControl")
@@ -91,9 +91,42 @@ func selectCinema(on speaker: SonyHTClient) async throws {
 | `avSyncMilliseconds` | `.avSyncMilliseconds(50)` | 0–300 ms, rounded to 25 ms |
 | `immersiveAE`, `nightMode`, `voiceMode` | `.immersiveAE(true)`, `.nightMode(false)`, `.voiceMode(true)` | Boolean |
 | `soundMode`, `soundModes`, `isSoundModeLocked` | `.soundMode(.cinema)` | `.auto`, `.cinema`, `.music`, `.standard` |
-| `source`, `playback` | `.playback(.pause)` | `.previous`, `.play`, `.pause`, `.next` |
+| `source`, `playback` | `.playback(.pause)` | `.previous`, `.play`, `.pause`, `.next`, `.stop`, `.scanForward`, `.scanBackward` |
 
 Numeric commands are clamped to the ranges above. An unavailable setting is `nil`. A sleeping speaker can report power with no volume. Playback can include title, artist, album, a speaker-hosted thumbnail URL, playback state and supported actions. Check `state.playback?.actions.contains(.pause) == true` before sending pause. The `playPause` property suggests the action for the current playback state.
+
+## Track timing and seeking
+
+```swift
+import SonyHTControl
+
+func seekToThirtySeconds(_ speaker: SonyHTClient) async throws {
+    guard let track = try await speaker.read().playback,
+          let position = track.positionMilliseconds,
+          let duration = track.durationMilliseconds, duration > 30_000 else { return }
+    print(position, duration)
+    try await speaker.send(.seek(milliseconds: 30_000))
+}
+```
+
+A reported timeline does not guarantee that the input accepts seeking. An unsupported time is `nil`. See [playback notes](../PLAYBACK.md) for the tested AirPlay behavior.
+
+### Optional Music fallback on macOS
+
+Add the separate `SonyHTControlMusic` product to the app target and include an `NSAppleEventsUsageDescription` in Info.plist describing the use of Music. The additional product uses AppleScript on the sending Mac. Enable this only with the user's consent.
+
+```swift
+import SonyHTControl
+#if os(macOS)
+import SonyHTControlMusic
+
+func withMusicFallback(address: String) throws -> SonyHTClient {
+    try SonyHTClient(address: address, airPlaySender: MusicAirPlaySender())
+}
+#endif
+```
+
+The default client has no sender. If you package a command-line executable manually, copy the SwiftPM resource bundle for the optional product into the app's Resources directory. A custom sender can implement `AirPlaySender`.
 
 ## Live updates
 

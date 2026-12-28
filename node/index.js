@@ -1,4 +1,4 @@
-import {SonyHTProtocol, endpoint, SONGPAL_TIMEOUT_MS} from './core.js';
+import {SonyHTError, SonyHTProtocol, endpoint, SONGPAL_TIMEOUT_MS, validatePosition} from './core.js';
 import {discover} from './discovery.js';
 import {updates} from './events.js';
 
@@ -30,8 +30,10 @@ export class SonyHTClient {
     #protocol;
     #ip;
     #port;
+    #sender;
 
-    constructor(address, {timeoutMs = SONGPAL_TIMEOUT_MS} = {}) {
+    constructor(address, {timeoutMs = SONGPAL_TIMEOUT_MS, airPlaySender} = {}) {
+        this.#sender = airPlaySender;
         if (typeof address !== 'string')
             throw new TypeError('Expected an IPv4 address with an optional port');
         const [ip, port, ...rest] = address.trim().split(':');
@@ -57,8 +59,54 @@ export class SonyHTClient {
         return this.#protocol.inspectDevice(this.#ip, this.#port, options);
     }
 
-    read({signal, includePlayback = true} = {}) {
-        return this.#protocol.fetchState(this.#ip, this.#port, {signal, includePlayback});
+    async read({signal, includePlayback = true} = {}) {
+        const state = await this.#protocol.fetchState(this.#ip, this.#port, {signal, includePlayback});
+        const track = state.playback;
+        if (this.#sender && state.source === 'extInput:airPlay' && track &&
+            (track.durationMs === null || track.positionMs === null)) {
+            try {
+                const device = await this.identify({signal});
+                const timing = await this.#sender.timing(device, {signal});
+                track.durationMs ??= timing?.durationMs ?? null;
+                track.positionMs ??= timing?.positionMs ?? null;
+            } catch {
+                // Local sender metadata is optional. Keep the receiver's state.
+                signal?.throwIfAborted();
+            }
+        }
+        return state;
+    }
+
+    async #setPlayContent(position, options) {
+        try {
+            if (position === null)
+                return await this.#protocol.playback(this.#ip, this.#port, 'play', options);
+            return await this.#protocol.seek(this.#ip, this.#port, position, options);
+        } catch (error) {
+            if (!(error instanceof SonyHTError) || error.code !== 3 || !this.#sender)
+                throw error;
+            const device = await this.#airPlayDevice(options);
+            if (!device)
+                throw error;
+            const handled = position === null
+                ? await this.#sender.play(device, options)
+                : await this.#sender.seek(device, position, options);
+            if (!handled)
+                throw error;
+        }
+    }
+
+    async #airPlayDevice(options) {
+        const content = await this.#protocol.rpc(this.#ip, this.#port, 'avContent',
+            'getPlayingContentInfo', [{}], '1.2', options);
+        if (content[0]?.[0]?.source === 'extInput:airPlay')
+            return this.identify(options);
+        return null;
+    }
+
+    async seek(positionMs, options = {}) {
+        validatePosition(positionMs);
+        return this.#setPlayContent(positionMs, options);
     }
 
     updates({signal, pollIntervalMs = 5000} = {}) {
@@ -129,7 +177,9 @@ export class SonyHTClient {
         return this.#protocol.setSoundMode(this.#ip, this.#port, mode, options);
     }
 
-    async playback(action, options) {
+    async playback(action, options = {}) {
+        if (action === 'play')
+            return this.#setPlayContent(null, options);
         return this.#protocol.playback(this.#ip, this.#port, action, options);
     }
 }

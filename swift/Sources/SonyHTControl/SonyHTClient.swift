@@ -9,9 +9,10 @@ public struct SonyHTClient: Sendable {
     public let address: String
     let baseURL: URL
     let session: URLSession
+    private let airPlaySender: (any AirPlaySender)?
 
     /// Accepts an IPv4 address, optionally followed by a port. The default port is 10000.
-    public init(address: String, session: URLSession = .shared) throws {
+    public init(address: String, session: URLSession = .shared, airPlaySender: (any AirPlaySender)? = nil) throws {
         let parts = address.trimmingCharacters(in: .whitespacesAndNewlines)
             .split(separator: ":", omittingEmptySubsequences: false)
         guard let host = parts.first, parts.count <= 2 else { throw SonyHTError.invalidAddress }
@@ -25,6 +26,7 @@ public struct SonyHTClient: Sendable {
         self.address = "\(host):\(port)"
         self.baseURL = url
         self.session = session
+        self.airPlaySender = airPlaySender
     }
 
     /// Read the speaker name and identity without changing its settings.
@@ -62,7 +64,14 @@ public struct SonyHTClient: Sendable {
         if let item = (await info?.first as? [Object])?.first {
             state.source = item["source"] as? String
             let supported = (await functions?.first as? [Object])?.first?["functions"] as? [Object] ?? []
-            state.playback = Playback.parse(item, supported: supported, host: baseURL.host)
+            var playback = Playback.parse(item, supported: supported, host: baseURL.host)
+            if state.source == "extInput:airPlay", let airPlaySender,
+               playback.durationMilliseconds == nil || playback.positionMilliseconds == nil,
+               let timing = try? await airPlaySender.timing(for: identify()) {
+                playback.durationMilliseconds = playback.durationMilliseconds ?? timing.durationMilliseconds
+                playback.positionMilliseconds = playback.positionMilliseconds ?? timing.positionMilliseconds
+            }
+            state.playback = playback
         }
         try Task.checkCancellation()
         return state
@@ -94,9 +103,41 @@ public struct SonyHTClient: Sendable {
             try await call("setPlayNextContent", [[:]], service: "avContent", version: "1.0")
         case .playback(.pause):
             try await call("pausePlayingContent", [[:]], service: "avContent", version: "1.1")
+        case .playback(.stop):
+            try await call("stopPlayingContent", [[:]], service: "avContent", version: "1.1")
+        case .playback(.scanForward), .playback(.scanBackward):
+            try await call("scanPlayingContent", [["direction": command == .playback(.scanForward) ? "fwd" : "bwd"]],
+                           service: "avContent", version: "1.0")
         case .playback(.play):
-            try await call("setPlayContent", [["resume": true]], service: "avContent", version: "1.2")
+            try await setPlayContent(position: nil)
+        case .seek(let ms):
+            guard ms >= 0, ms <= Int32.max else { throw SonyHTError.invalidPosition }
+            try await setPlayContent(position: ms)
         }
+    }
+
+    private func setPlayContent(position: Int?) async throws {
+        let params: Object = position.map { ["positionMsec": $0] } ?? ["resume": true]
+        do {
+            try await call("setPlayContent", [params], service: "avContent", version: "1.2")
+        } catch let error as SonyHTError {
+            // Only an explicit argument rejection is safe to retry through the sender.
+            guard case .rejected(_, 3, _) = error, let airPlaySender,
+                  let device = try await airPlayDevice() else { throw error }
+            let handled: Bool
+            if let position {
+                handled = try await airPlaySender.seek(toMilliseconds: position, on: device)
+            } else {
+                handled = try await airPlaySender.play(on: device)
+            }
+            if !handled { throw error }
+        }
+    }
+
+    private func airPlayDevice() async throws -> SonyHTDevice? {
+        let item = try await call("getPlayingContentInfo", [[:]], service: "avContent", version: "1.2").first as? [Object]
+        guard item?.first?["source"] as? String == "extInput:airPlay" else { return nil }
+        return try await identify()
     }
 
     @discardableResult
@@ -124,6 +165,8 @@ public struct SonyHTClient: Sendable {
 
 public enum SonyHTError: LocalizedError, Equatable {
     case invalidAddress
+    case invalidPosition
+    case senderUnavailable
     case discoveryUnavailable
     case unrecognizedDevice
     case volumeUnavailable
@@ -133,6 +176,8 @@ public enum SonyHTError: LocalizedError, Equatable {
 
     public var errorDescription: String? {
         switch self {
+        case .invalidPosition: "Choose a position within the current track."
+        case .senderUnavailable: "Could not control this AirPlay session. Check Music and Automation permissions."
         case .invalidAddress: "Enter an IPv4 address with an optional port from 1 to 65535."
         case .discoveryUnavailable: "Discovery unavailable. Check Local Network access."
         case .unrecognizedDevice: "No Sony sound system found at this address."

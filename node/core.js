@@ -151,8 +151,16 @@ const playbackCommands = new Map([
     ['previous', ['prev', 'setPlayPreviousContent', '1.0']],
     ['next', ['next', 'setPlayNextContent', '1.0']],
     ['pause', ['pause', 'pausePlayingContent', '1.1']],
-    ['play', ['playback', 'setPlayContent', '1.2']],
+    ['play', ['playback', 'setPlayContent', '1.2', {resume: true}]],
+    ['stop', ['stop', 'stopPlayingContent', '1.1']],
+    ['scanForward', ['fwdScan', 'scanPlayingContent', '1.0', {direction: 'fwd'}]],
+    ['scanBackward', ['bwdScan', 'scanPlayingContent', '1.0', {direction: 'bwd'}]],
 ]);
+
+export function validatePosition(ms) {
+    if (!Number.isInteger(ms) || ms < 0 || ms > 2147483647)
+        throw new RangeError('Expected a position in milliseconds between 0 and 2147483647');
+}
 
 function parsePlayback(item, functions, ip) {
     let thumbnail = null;
@@ -168,12 +176,22 @@ function parsePlayback(item, functions, ip) {
         if (Array.isArray(functions) && functions.some(f => f?.function === name && f.isAvailable === true))
             actions.push(action);
     }
+    function milliseconds(field, minimum) {
+        for (const [suffix, scale] of [['Msec', 1], ['Sec', 1000]]) {
+            const value = item[field + suffix];
+            if (Number.isFinite(value) && value * scale >= minimum && value * scale <= 2147483647)
+                return Math.round(value * scale);
+        }
+        return null;
+    }
     const text = value => typeof value === 'string' ? value.trim() || null : null;
     return {
         title: text(item.title) ?? text(item.programTitle),
         artist: text(item.artist),
         album: text(item.albumName),
         state: text(item.stateInfo?.state),
+        durationMs: milliseconds('duration', 1),
+        positionMs: milliseconds('position', 0),
         thumbnail, actions,
     };
 }
@@ -260,8 +278,13 @@ export class SonyHTProtocol {
         const command = playbackCommands.get(action);
         if (!command)
             throw new RangeError(`Unsupported playback action: ${action}`);
-        const [, method, version] = command;
-        await this.rpc(ip, port, 'avContent', method, [action === 'play' ? {resume: true} : {}], version, options);
+        const [, method, version, params = {}] = command;
+        await this.rpc(ip, port, 'avContent', method, [{...params}], version, options);
+    }
+
+    async seek(ip, port, positionMs, options = {}) {
+        validatePosition(positionMs);
+        await this.rpc(ip, port, 'avContent', 'setPlayContent', [{positionMsec: positionMs}], '1.2', options);
     }
 
     async setVolume(ip, port, targetVolume, options = {}) {

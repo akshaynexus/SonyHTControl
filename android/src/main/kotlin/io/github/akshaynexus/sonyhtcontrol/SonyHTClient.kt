@@ -20,7 +20,7 @@ import org.json.JSONException
 import org.json.JSONObject
 
 /** One speaker on a trusted network. Requests are asynchronous and cancellable. */
-class SonyHTClient(address: String) {
+class SonyHTClient @JvmOverloads constructor(address: String, private val airPlaySender: AirPlaySender? = null) {
     private val host = address.trim().substringBefore(':')
     val address: String
 
@@ -78,7 +78,17 @@ class SonyHTClient(address: String) {
         }
         val functions = if (power != false)
             optional("getAvailablePlaybackFunction", "avContent", "1.0", JSONObject()) else null
-        parseState(power, levels, settings.await(), info.await().outputs().firstOrNull(), functions, host)
+        val state = parseState(power, levels, settings.await(), info.await().outputs().firstOrNull(), functions, host)
+        val playback = state.playback
+        if (airPlaySender != null && state.source == "extInput:airPlay" && playback != null &&
+            (playback.durationMilliseconds == null || playback.positionMilliseconds == null)) {
+            val timing = try { airPlaySender.timing(identify()) } catch (_: IOException) { null }
+            if (timing != null) return@coroutineScope state.copy(playback = playback.copy(
+                durationMilliseconds = playback.durationMilliseconds ?: timing.durationMilliseconds,
+                positionMilliseconds = playback.positionMilliseconds ?: timing.positionMilliseconds,
+            ))
+        }
+        state
     }
 
     /** Only event types advertised by this speaker. Each collector opens its own subscriptions. */
@@ -107,12 +117,40 @@ class SonyHTClient(address: String) {
     suspend fun setVoiceMode(on: Boolean) = setting("voice", flag(on))
     suspend fun setSoundMode(mode: SoundMode) = setting("soundField", mode.wire)
 
+    private suspend fun airPlayDevice(): SonyHTDevice? {
+        val item = call("getPlayingContentInfo", "avContent", "1.2", JSONObject()).outputs().firstOrNull()
+        return if (item.text("source") == "extInput:airPlay") identify() else null
+    }
+
+    /** Absolute position. The receiver can reject seeking for a given source. */
+    suspend fun seek(positionMilliseconds: Long) {
+        require(positionMilliseconds in 0..Int.MAX_VALUE.toLong()) { "Invalid position" }
+        setPlayContent(positionMilliseconds)
+    }
+
+    private suspend fun setPlayContent(position: Long?) {
+        val params = if (position != null) JSONObject().put("positionMsec", position) else JSONObject().put("resume", true)
+        try {
+            call("setPlayContent", "avContent", "1.2", params)
+        } catch (error: SonyHTException) {
+            if (error.code != 3 || airPlaySender == null) throw error
+            val device = airPlayDevice() ?: throw error
+            val handled = if (position == null) airPlaySender.play(device) else airPlaySender.seek(device, position)
+            if (!handled) throw error
+        }
+    }
+
     suspend fun playback(action: PlaybackAction) {
         when (action) {
             PlaybackAction.PREVIOUS -> call("setPlayPreviousContent", "avContent", "1.0", JSONObject())
             PlaybackAction.NEXT -> call("setPlayNextContent", "avContent", "1.0", JSONObject())
             PlaybackAction.PAUSE -> call("pausePlayingContent", "avContent", "1.1", JSONObject())
-            PlaybackAction.PLAY -> call("setPlayContent", "avContent", "1.2", JSONObject().put("resume", true))
+            PlaybackAction.PLAY -> setPlayContent(null)
+            PlaybackAction.STOP -> call("stopPlayingContent", "avContent", "1.1", JSONObject())
+            PlaybackAction.SCAN_FORWARD, PlaybackAction.SCAN_BACKWARD -> {
+                val direction = if (action == PlaybackAction.SCAN_FORWARD) "fwd" else "bwd"
+                call("scanPlayingContent", "avContent", "1.0", JSONObject().put("direction", direction))
+            }
         }
     }
 

@@ -13,7 +13,8 @@ public enum SoundMode: String, CaseIterable, Sendable {
 }
 
 public enum Transport: String, Sendable {
-    case previous = "prev", next, play = "playback", pause
+    case previous = "prev", next, play = "playback", pause, stop
+    case scanForward = "fwdScan", scanBackward = "bwdScan"
 }
 
 /// An absolute setting or playback action. The client clamps numeric settings
@@ -34,6 +35,8 @@ public enum SonyHTCommand: Equatable, Sendable {
     case voiceMode(Bool)
     case soundMode(SoundMode)
     case playback(Transport)
+    /// Absolute time in milliseconds. Use the current source’s timeline, if available.
+    case seek(milliseconds: Int)
 }
 
 /// A snapshot of the current input. An unavailable setting has a nil value.
@@ -64,6 +67,8 @@ public struct Playback: Equatable, Sendable {
     public let thumbnail: URL?
     public let state: String?
     public let actions: Set<Transport>
+    public internal(set) var durationMilliseconds: Int?
+    public internal(set) var positionMilliseconds: Int?
 
     /// The action corresponding to the current state. Check actions for availability.
     public var playPause: Transport? {

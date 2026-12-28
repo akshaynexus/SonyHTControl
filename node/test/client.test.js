@@ -127,3 +127,74 @@ test('portable transport preserves options and rejects missing results', async (
     });
     await assert.rejects(protocol.setVolume('192.0.2.1', 10000, 42, options), SonyHTError);
 });
+
+test('playback reports precise milliseconds, zero position and available scans', async t => {
+    const item = {durationSec: 123.456, positionMsec: 0, positionSec: 10};
+    const functions = ['fwdScan', 'bwdScan', 'stop'].map(name => ({function: name, isAvailable: true}));
+    const {client} = await speaker(t, method => ({result: {
+        getVolumeInformation: [[{volume: 5}]],
+        getPlayingContentInfo: [[item]],
+        getAvailablePlaybackFunction: [[{functions}]],
+    }[method] ?? []}));
+    const {playback} = await client.read();
+    assert.equal(playback.durationMs, 123456);
+    assert.equal(playback.positionMs, 0);
+    assert.deepEqual(playback.actions, ['stop', 'scanForward', 'scanBackward']);
+    Object.assign(item, {durationSec: 0, positionMsec: -1, positionSec: true});
+    const missing = await client.read();
+    assert.equal(missing.playback.durationMs, null);
+    assert.equal(missing.playback.positionMs, null);
+});
+
+test('seek, stop and scans send Sony commands, invalid positions are rejected locally', async t => {
+    const {client, calls} = await speaker(t, () => ({result: []}));
+    for (const bad of [-1, NaN, 0.1, 2147483648])
+        await assert.rejects(client.seek(bad), RangeError);
+    await client.seek(62123);
+    for (const action of ['stop', 'scanForward', 'scanBackward'])
+        await client.playback(action);
+    assert.deepEqual(calls.map(c => [c.method, c.version, c.params]), [
+        ['setPlayContent', '1.2', [{positionMsec: 62123}]],
+        ['stopPlayingContent', '1.1', [{}]],
+        ['scanPlayingContent', '1.0', [{direction: 'fwd'}]],
+        ['scanPlayingContent', '1.0', [{direction: 'bwd'}]],
+    ]);
+});
+
+test('an optional sender can fill missing timing and handle explicit AirPlay rejections only', async t => {
+    let source = 'extInput:airPlay';
+    let rejected = 0;
+    const {client: direct, calls} = await speaker(t, method => {
+        if (method === 'setPlayContent' && rejected)
+            return {error: [rejected, 'rejected']};
+        return {result: {
+            getInterfaceInformation: [{modelName: 'HT-A9'}],
+            getSystemInformation: [{serialNumber: 'TEST'}],
+            getPlayingContentInfo: [[{source}]],
+            getVolumeInformation: [[{volume: 15}]],
+        }[method] ?? []};
+    });
+    const senderCalls = [];
+    const airPlaySender = {
+        async timing() { return {positionMs: 4000, durationMs: 8000}; },
+        async play(device) { senderCalls.push(device.htId); return true; },
+        async seek(device, ms) { senderCalls.push(ms); return true; },
+    };
+    const client = new SonyHTClient(direct.address, {airPlaySender});
+    await client.playback('play');
+    await client.seek(0);
+    assert.equal(calls.length, 2);
+    assert.deepEqual(senderCalls, []);
+    assert.equal((await client.read()).playback.positionMs, 4000);
+    assert.equal((await direct.read()).playback.positionMs, null);
+    rejected = 3;
+    await assert.rejects(direct.playback('play'), {code: 3});
+    await client.playback('play');
+    await client.seek(1200);
+    rejected = 7;
+    await assert.rejects(client.playback('play'), {code: 7});
+    rejected = 3;
+    source = 'extInput:hdmi';
+    await assert.rejects(client.seek(5000), {code: 3});
+    assert.deepEqual(senderCalls, ['test', 1200]);
+});

@@ -53,7 +53,7 @@ class SonyHTClientTest {
                         {"target":"nightMode","currentValue":"on"},
                         {"target":"rearspeakerLevel","currentValue":"7"}
                     ]]"""
-                    "getPlayingContentInfo" -> """[[{"title":"Track","source":"cast","content":{"thumbnailUrl":"http://other.example/art"}}]]"""
+                    "getPlayingContentInfo" -> """[[{"title":"Track","durationSec":175.25,"positionMsec":0,"positionSec":10,"source":"cast","content":{"thumbnailUrl":"http://other.example/art"}}]]"""
                     "getAvailablePlaybackFunction" -> """[[{"functions":[{"function":"pause","isAvailable":true}]}]]"""
                     else -> "[]"
                 }
@@ -70,6 +70,8 @@ class SonyHTClientTest {
             assertTrue(state.isSoundModeLocked)
             assertEquals(listOf(SoundMode.CINEMA), state.soundModes)
             assertEquals("Track", state.playback?.title)
+            assertEquals(175250L, state.playback?.durationMilliseconds)
+            assertEquals(0L, state.playback?.positionMilliseconds)
             assertNull(state.playback?.thumbnail)
             assertEquals(setOf(PlaybackAction.PAUSE), state.playback?.actions)
         }
@@ -98,7 +100,7 @@ class SonyHTClientTest {
 
     @Test fun controlPayloadsAndLimits() = runBlocking {
         MockWebServer().use { server ->
-            repeat(14) { server.enqueue(MockResponse().setBody("""{"result":[]}""")) }
+            repeat(18) { server.enqueue(MockResponse().setBody("""{"result":[]}""")) }
             val client = server.client()
             client.setVolume(120)
             client.setPower(false)
@@ -111,6 +113,7 @@ class SonyHTClientTest {
             client.setVoiceMode(true)
             client.setImmersiveAE(true)
             PlaybackAction.entries.forEach { client.playback(it) }
+            client.seek(1600)
             fun params(method: String, service: String = "audio", version: String = "1.1"): JSONObject {
                 val request = server.takeRequest()
                 assertEquals("/sony/$service", request.path)
@@ -132,8 +135,67 @@ class SonyHTClientTest {
             params("setPlayNextContent", "avContent", "1.0")
             assertTrue(params("setPlayContent", "avContent", "1.2").getBoolean("resume"))
             params("pausePlayingContent", "avContent", "1.1")
+            params("stopPlayingContent", "avContent", "1.1")
+            assertEquals("fwd", params("scanPlayingContent", "avContent", "1.0").getString("direction"))
+            assertEquals("bwd", params("scanPlayingContent", "avContent", "1.0").getString("direction"))
+            assertEquals(1600L, params("setPlayContent", "avContent", "1.2").getLong("positionMsec"))
+            assertThrows(IllegalArgumentException::class.java) { runBlocking { client.seek(-1) } }
             Unit
         }
+    }
+
+    @Test fun senderControlsOnlyTheAirPlayInput() = runBlocking {
+        MockWebServer().use { server ->
+            var source = "extInput:airPlay"
+            server.replies { method ->
+                if (method == "setPlayContent" && source == "extInput:airPlay")
+                    return@replies """{"error":[3,"Illegal Argument"]}"""
+                val result = when (method) {
+                    "getInterfaceInformation" -> """[{"modelName":"HT-A9"}]"""
+                    "getSystemInformation" -> """[{"serialNumber":"test"}]"""
+                    "getVolumeInformation" -> """[[{"volume":14}]]"""
+                    "getPlayingContentInfo" -> """[[{"source":"$source","positionSec":-1,"durationMsec":0}]]"""
+                    else -> "[]"
+                }
+                """{"result":$result}"""
+            }
+            val sent = mutableListOf<String>()
+            val sender = object : AirPlaySender {
+                override suspend fun timing(device: SonyHTDevice) = PlaybackTiming(10000, 1500)
+                override suspend fun play(device: SonyHTDevice): Boolean {
+                    sent.add("play " + device.id)
+                    return true
+                }
+                override suspend fun seek(device: SonyHTDevice, positionMilliseconds: Long): Boolean {
+                    sent.add("seek $positionMilliseconds")
+                    return true
+                }
+            }
+            val client = SonyHTClient(server.client().address, sender)
+            assertEquals(1500L, client.read().playback?.positionMilliseconds)
+            client.playback(PlaybackAction.PLAY)
+            client.seek(4000)
+            source = "extInput:hdmi"
+            assertNull(client.read().playback?.durationMilliseconds)
+            client.playback(PlaybackAction.PLAY)
+            client.seek(0)
+            assertEquals(listOf("play ht-test", "seek 4000"), sent)
+        }
+    }
+
+    // Hardware tests are read-only. Supply the address through the environment at test time.
+    @Test fun liveSpeakerReadOnly() = runBlocking {
+        val address = System.getenv("SONY_AUDIO_TEST_IP")
+        org.junit.Assume.assumeTrue(!address.isNullOrBlank())
+        val speaker = SonyHTClient(requireNotNull(address))
+        val device = speaker.identify()
+        assertTrue(device.name.isNotBlank())
+        val state = speaker.read()
+        assertTrue(state.volume != null || state.isPoweredOn == false)
+        state.playback?.let { track ->
+            println("Actions ${track.actions}, timing present: ${track.positionMilliseconds != null}")
+        }
+        Unit
     }
 
     @Test fun websocketRefreshesBeforePoll() = checkUpdates(push = true)

@@ -4,7 +4,7 @@ Control compatible Sony home theater systems on your local network through Sony'
 
 ## Swift
 
-Add `https://github.com/akshaynexus/SonyHTControl.git` in Xcode, select version `0.2.0` and choose **SonyHTControl**. See the [Swift guide](swift/README.md) for SwiftPM setup, local network permissions, available commands, live updates and error handling.
+Add `https://github.com/akshaynexus/SonyHTControl.git` in Xcode, select version `0.3.0` and choose **SonyHTControl**. See the [Swift guide](swift/README.md) for SwiftPM setup, local network permissions, available commands, live updates and error handling.
 
 ```swift
 import SonyHTControl
@@ -21,7 +21,7 @@ func showVolume() async throws {
 Install the same Git tag with npm. The package is ESM, includes TypeScript declarations and has no runtime dependencies. The [Node.js guide](node/README.md) covers discovery, control methods, live updates, cancellation and use of the portable JavaScript module.
 
 ```sh
-npm install git+https://github.com/akshaynexus/SonyHTControl.git#0.2.0
+npm install git+https://github.com/akshaynexus/SonyHTControl.git#0.3.0
 ```
 
 ```js
@@ -51,6 +51,12 @@ Replace the example addresses with your speaker's IPv4 address. Use a trusted LA
 
 The HT-A9 is the reference model. Other devices exposing the same services may support a subset of features. Check the current input's reported settings and playback actions. Some inputs lock sound modes, and some speakers only support periodic refresh.
 
+## Playback support
+
+All three clients use Sony's `avContent` API first. They report track metadata, playback state, available actions and optional position and duration in milliseconds. A missing time stays unknown. Read the current input's capabilities before sending a command.
+
+We tested the HT-A9 with Music sending AirPlay from macOS. The speaker paused and changed tracks directly. It withheld timing, rejected resume and absolute seek with Sony error 3, and accepted scan commands without a confirmed jump. The advertised actions can overstate what works on the current input. [Playback notes](PLAYBACK.md) describe the wire requests, measured behavior and optional sender adapters.
+
 ## Development
 
 SwiftPM and npm both install from the repository root. Android has its own Gradle wrapper.
@@ -61,4 +67,4 @@ SwiftPM and npm both install from the repository root. Android has its own Gradl
 | Node.js | [node/](node/) | `npm test` with Node.js 22.4 or later |
 | Android | [android/](android/) | `./android/gradlew -p android testDebugUnitTest` |
 
-Tests use simulated speakers. Set `SONY_AUDIO_TEST_IP` to opt into a read-only Swift test on real hardware.
+Tests use simulated speakers. Set `SONY_AUDIO_TEST_IP` to opt into read-only Swift and Kotlin tests on real hardware.

@@ -7,7 +7,7 @@ This is a Kotlin Android library (AAR) for Android 6.0 / API 23 or newer. It use
 From your projects directory, check out the library next to the app. Use JDK 17 and install Android SDK Platform 36 to build the library.
 
 ```sh
-git clone --branch 0.2.0 https://github.com/akshaynexus/SonyHTControl.git
+git clone --branch 0.3.0 https://github.com/akshaynexus/SonyHTControl.git
 ```
 
 **From source** with a compatible Gradle build, add this line to the app's `settings.gradle.kts`. The library uses the [Android Gradle plugin 9.5](https://developer.android.com/build/releases/agp-9-5-0-release-notes) and includes its own wrapper for standalone builds.
@@ -29,7 +29,7 @@ For this option, include `mavenLocal()` in the app's dependency repositories, al
 
 ```kotlin
 dependencies {
-    implementation("io.github.akshaynexus:sony-ht-control:0.2.0")
+    implementation("io.github.akshaynexus:sony-ht-control:0.3.0")
 }
 ```
 
@@ -109,9 +109,23 @@ suspend fun pauseIfSupported(speaker: SonyHTClient) {
 | `avSyncMilliseconds` | `setAvSyncMilliseconds(50)` | 0–300 ms, rounded to 25 ms |
 | `immersiveAE`, `nightMode`, `voiceMode` | `setImmersiveAE(true)`, `setNightMode(false)`, `setVoiceMode(true)` | Boolean |
 | `soundMode`, `soundModes`, `isSoundModeLocked` | `setSoundMode(SoundMode.CINEMA)` | AUTO, CINEMA, MUSIC, STANDARD |
-| `source`, `playback` | `playback(PlaybackAction.PAUSE)` | PREVIOUS, NEXT, PLAY, PAUSE |
+| `source`, `playback` | `playback(PlaybackAction.PAUSE)` | PREVIOUS, NEXT, PLAY, PAUSE, STOP, SCAN_FORWARD, SCAN_BACKWARD |
 
 Playback can include a title, artist, album, state, speaker-hosted thumbnail URL and available actions.
+
+## Track timing and seeking
+
+```kotlin
+suspend fun seekToThirtySeconds(speaker: SonyHTClient) {
+    val track = speaker.read().playback ?: return
+    val position = track.positionMilliseconds ?: return
+    val duration = track.durationMilliseconds ?: return
+    println("$position of $duration ms")
+    if (duration > 30_000L) speaker.seek(30_000L)
+}
+```
+
+Times are nullable millisecond values. Seeking can fail even when the source reports a position. On Android, the default client uses Sony's API alone. It cannot automate Music on another device. If your app already controls the AirPlay sender, you can implement `AirPlaySender` and pass it as `SonyHTClient(address, airPlaySender = sender)`. Check that the supplied device is the active destination before handling any request. See [playback notes](../PLAYBACK.md) for the fallback rules.
 
 ## Live state and errors
 
@@ -129,4 +143,4 @@ A failed read ends the Flow. Catch `SonyHTException` for Sony errors (inspect `m
 
 ## Build and test
 
-From the `android/` directory run `./gradlew testDebugUnitTest lintRelease assembleRelease`. Tests use a loopback speaker. The AAR is written to `build/outputs/aar/`. Use `./gradlew publishReleasePublicationToBuildRepository` for a local Maven repository at `build/repo/` containing the AAR, sources and dependency metadata.
+From the `android/` directory run `./gradlew testDebugUnitTest lintRelease assembleRelease`. Tests use a loopback speaker. To include a read-only check of a real system, set `SONY_AUDIO_TEST_IP` and run `./gradlew testDebugUnitTest --rerun-tasks`. The AAR is written to `build/outputs/aar/`. Use `./gradlew publishReleasePublicationToBuildRepository` for a local Maven repository at `build/repo/` containing the AAR, sources and dependency metadata.
