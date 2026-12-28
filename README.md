@@ -4,7 +4,7 @@ Control compatible Sony home theater systems on your local network through Sony'
 
 ## Swift
 
-Add `https://github.com/akshaynexus/SonyHTControl.git` in Xcode and choose **SonyHTControl**. See the [Swift guide](swift/README.md) for SwiftPM setup, local network permissions, available commands, live updates and error handling.
+Add `https://github.com/akshaynexus/SonyHTControl.git` in Xcode, select version `0.2.0` and choose **SonyHTControl**. See the [Swift guide](swift/README.md) for SwiftPM setup, local network permissions, available commands, live updates and error handling.
 
 ```swift
 import SonyHTControl
@@ -21,7 +21,7 @@ func showVolume() async throws {
 Install the same Git tag with npm. The package is ESM, includes TypeScript declarations and has no runtime dependencies. The [Node.js guide](node/README.md) covers discovery, control methods, live updates, cancellation and use of the portable JavaScript module.
 
 ```sh
-npm install git+https://github.com/akshaynexus/SonyHTControl.git#0.1.0
+npm install git+https://github.com/akshaynexus/SonyHTControl.git#0.2.0
 ```
 
 ```js
@@ -32,6 +32,19 @@ const state = await speaker.read();
 console.log(state.volume, state.playback?.title);
 ```
 
+## Android with Kotlin
+
+The [Android guide](android/README.md) covers Gradle installation, Android network permissions, suspend functions and live updates with Flow. The Android library targets API 23 and newer. Add the `android/` build to an app or consume its AAR through a local Maven repository.
+
+```kotlin
+import io.github.akshaynexus.sonyhtcontrol.SonyHTClient
+
+suspend fun showVolume() {
+    val speaker = SonyHTClient("192.0.2.10")
+    println(speaker.read().volume)
+}
+```
+
 ## Compatibility
 
 Replace the example addresses with your speaker's IPv4 address. Use a trusted LAN. The speaker's local API uses unencrypted HTTP, normally on port 10000. Enable network control and, if needed, network standby in its settings. Discovery works only on networks that pass the relevant multicast traffic. A manual address also works across routed networks when the speaker is reachable.
@@ -40,4 +53,12 @@ The HT-A9 is the reference model. Other devices exposing the same services may s
 
 ## Development
 
-The root contains both package manifests. Swift sources and tests live in [swift/](swift/), JavaScript and TypeScript declarations in [node/](node/). Run `swift test` on macOS and `npm test` with Node.js 22.4 or later from the repository root. The tests use a simulated speaker. Set `SONY_AUDIO_TEST_IP` to opt into a read-only Swift test on real hardware.
+SwiftPM and npm both install from the repository root. Android has its own Gradle wrapper.
+
+| Client | Sources and guide | Test command from the repository root |
+| --- | --- | --- |
+| Swift | [swift/](swift/) | `swift test` on macOS |
+| Node.js | [node/](node/) | `npm test` with Node.js 22.4 or later |
+| Android | [android/](android/) | `./android/gradlew -p android testDebugUnitTest` |
+
+Tests use simulated speakers. Set `SONY_AUDIO_TEST_IP` to opt into a read-only Swift test on real hardware.

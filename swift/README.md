@@ -8,13 +8,13 @@ Add the repository URL in Xcode under **File → Add Package Dependencies**, the
 
 ```swift
 // Package dependencies
-.package(url: "https://github.com/akshaynexus/SonyHTControl.git", from: "0.1.0")
+.package(url: "https://github.com/akshaynexus/SonyHTControl.git", from: "0.2.0")
 
 // Target dependencies
 .product(name: "SonyHTControl", package: "SonyHTControl")
 ```
 
-The repository root contains the manifest. For a local checkout, use `.package(path: "../SonyHTControl")`. Private GitHub checkouts require read access through your Git credentials.
+The repository root contains the manifest. For a local checkout, use `.package(path: "../SonyHTControl")`.
 
 ## Connect and read
 

@@ -1,9 +1,9 @@
 # SonyHTControl for Node.js
 
-Use Node.js 22.4 or later. The package uses native fetch, WebSocket and UDP support. It ships as ES modules with [TypeScript declarations](index.d.ts). Installation from the private GitHub repository requires Git read access.
+Use Node.js 22.4 or later. The package uses native fetch, WebSocket and UDP support. It ships as ES modules with [TypeScript declarations](index.d.ts).
 
 ```sh
-npm install git+https://github.com/akshaynexus/SonyHTControl.git#0.1.0
+npm install git+https://github.com/akshaynexus/SonyHTControl.git#0.2.0
 ```
 
 From a local checkout you can use `npm install ../SonyHTControl`. Both commands point to the repository root. No npm registry release is required.

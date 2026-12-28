@@ -3,3 +3,9 @@
 node_modules/
 *.tgz
 .DS_Store
+.gradle/
+.kotlin/
+build/
+local.properties
+.idea/
+*.iml
