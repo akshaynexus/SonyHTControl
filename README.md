@@ -16,6 +16,22 @@ func showVolume() async throws {
 }
 ```
 
+## Node.js
+
+Install the same Git tag with npm. The package is ESM, includes TypeScript declarations and has no runtime dependencies. The [Node.js guide](node/README.md) covers discovery, control methods, live updates, cancellation and use of the portable JavaScript module.
+
+```sh
+npm install git+https://github.com/akshaynexus/SonyHTControl.git#0.1.0
+```
+
+```js
+import {SonyHTClient} from 'sony-ht-control';
+
+const speaker = new SonyHTClient('192.0.2.10');
+const state = await speaker.read();
+console.log(state.volume, state.playback?.title);
+```
+
 ## Compatibility
 
 Replace the example addresses with your speaker's IPv4 address. Use a trusted LAN. The speaker's local API uses unencrypted HTTP, normally on port 10000. Enable network control and, if needed, network standby in its settings. Discovery works only on networks that pass the relevant multicast traffic. A manual address also works across routed networks when the speaker is reachable.
@@ -24,4 +40,4 @@ The HT-A9 is the reference model. Other devices exposing the same services may s
 
 ## Development
 
-Run `swift test` from the repository root on macOS. The tests use a simulated speaker. Set `SONY_AUDIO_TEST_IP` to opt into a read-only test on real hardware.
+The root contains both package manifests. Swift sources and tests live in [swift/](swift/), JavaScript and TypeScript declarations in [node/](node/). Run `swift test` on macOS and `npm test` with Node.js 22.4 or later from the repository root. The tests use a simulated speaker. Set `SONY_AUDIO_TEST_IP` to opt into a read-only Swift test on real hardware.
